@@ -1,0 +1,97 @@
+# DataNexus Graph — development stack (Fase 1 scope).
+# Neo4j and ChromaDB join in Fase 2/4; they are declared behind
+# a profile so `docker compose up` stays fast today.
+
+name: datanexus-graph
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: datanexus
+      POSTGRES_PASSWORD: datanexus
+      POSTGRES_DB: datanexus
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datanexus -d datanexus"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7.2
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: deployments/docker/api.Dockerfile
+    environment:
+      DNG_ENVIRONMENT: development
+      DNG_POSTGRES_DSN: postgresql+asyncpg://datanexus:datanexus@postgres:5432/datanexus
+      DNG_REDIS_DSN: redis://redis:6379/0
+      DNG_LOG_JSON: "true"
+      DNG_AUTH_ENABLED: "true"
+      DNG_DEV_JWT_SECRET: dev-compose-secret
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health/live')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build:
+      context: .
+      dockerfile: deployments/docker/api.Dockerfile
+    command: ["alembic", "-c", "migrations/postgres/alembic.ini", "upgrade", "head"]
+    environment:
+      DNG_POSTGRES_DSN: postgresql+asyncpg://datanexus:datanexus@postgres:5432/datanexus
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["tools"]
+
+  # ── Fase 2+ services (profile: full) ─────────────────────
+  neo4j:
+    image: neo4j:5
+    environment:
+      NEO4J_AUTH: neo4j/datanexus-dev
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j_data:/data
+    profiles: ["full"]
+
+  chromadb:
+    image: chromadb/chroma:latest
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/data
+    profiles: ["full"]
+
+volumes:
+  pg_data:
+  redis_data:
+  neo4j_data:
+  chroma_data:

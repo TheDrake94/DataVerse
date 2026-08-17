@@ -1,0 +1,15 @@
+[project]
+name = "datanexus-domain"
+version = "0.1.0"
+description = "DataNexus Graph — pure domain models and events (zero infrastructure deps)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.8,<3",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["datanexus_domain*"]

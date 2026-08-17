@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint, type check, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install packages
+        run: |
+          pip install -e packages/shared -e packages/domain \
+                      -e packages/application -e packages/infrastructure \
+                      -e apps/api
+          pip install ruff mypy pytest pytest-asyncio pytest-cov httpx
+
+      - name: Ruff lint
+        run: ruff check packages apps tests
+
+      - name: Ruff format check
+        run: ruff format --check packages apps tests
+
+      - name: MyPy
+        run: mypy packages apps
+
+      - name: Unit tests
+        run: pytest tests/unit --cov --cov-report=xml --cov-report=term
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+
+  security:
+    name: Security scans
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install scanners
+        run: pip install bandit pip-audit
+
+      - name: Bandit SAST
+        run: bandit -r packages apps -x tests
+
+      - name: Install project for pip-audit
+        run: |
+          pip install -e packages/shared -e packages/domain \
+                      -e packages/application -e packages/infrastructure \
+                      -e apps/api
+
+      - name: pip-audit
+        run: pip-audit --skip-editable
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -f deployments/docker/api.Dockerfile -t datanexus-api:ci .

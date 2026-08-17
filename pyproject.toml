@@ -1,0 +1,88 @@
+# ─────────────────────────────────────────────────────────────
+# DataNexus Graph — root project configuration
+# The root pyproject hosts shared tooling (ruff, mypy, pytest).
+# Each package/app under packages/ and apps/ has its own
+# pyproject.toml and is installed in editable mode (see Makefile).
+# ─────────────────────────────────────────────────────────────
+[project]
+name = "datanexus-graph"
+version = "0.1.0"
+description = "Enterprise Document Intelligence & Knowledge Graph Platform"
+requires-python = ">=3.12,<3.13"
+readme = "README.md"
+license = { text = "Proprietary" }
+
+# Root is not an installable package: it aggregates tooling only.
+[tool.setuptools]
+packages = []
+
+# ── Ruff ─────────────────────────────────────────────────────
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["packages", "apps", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # bugbear
+    "UP",   # pyupgrade
+    "S",    # bandit-like security
+    "N",    # pep8-naming
+    "C4",   # comprehensions
+    "DTZ",  # naive datetime
+    "T20",  # print statements
+    "RET",  # return statements
+    "SIM",  # simplify
+]
+ignore = [
+    "S101",  # assert allowed (pytest)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "DTZ"]
+"migrations/**" = ["I", "E501"]
+
+# ── MyPy ─────────────────────────────────────────────────────
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+show_error_codes = true
+namespace_packages = true
+explicit_package_bases = true
+mypy_path = [
+    "packages/shared",
+    "packages/domain",
+    "packages/application",
+    "packages/infrastructure",
+    "apps/api",
+]
+exclude = ["migrations/"]
+
+[[tool.mypy.overrides]]
+module = ["celery.*", "testcontainers.*"]
+ignore_missing_imports = true
+
+# ── Pytest ───────────────────────────────────────────────────
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q --strict-markers"
+markers = [
+    "integration: requires running containers (docker compose)",
+    "e2e: full end-to-end scenario",
+]
+
+# ── Coverage ─────────────────────────────────────────────────
+[tool.coverage.run]
+source = ["packages", "apps"]
+omit = ["*/tests/*", "migrations/*"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
